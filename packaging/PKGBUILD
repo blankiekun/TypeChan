@@ -3,7 +3,7 @@
 # shortcut: it needs a checkout; use a release's tarball and AppImage as sources for the AUR.
 pkgbase=typechan
 pkgname=(typechan typechan-ui)
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 arch=(x86_64)
 license=(GPL-3.0-only)
