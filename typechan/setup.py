@@ -11,7 +11,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from typechan import TypeChanError, bundle, desktop, paths
+from typechan import TypeChanError, bundle, desktop, paths, skins
 from typechan.files import backup_once, write_config
 
 KARUKAN = "karukan"
@@ -35,6 +35,7 @@ def set_up() -> None:
         _install_fcitx()
     if bundle.installed() or not karukan_installed():
         bundle.install()
+        skins.keep_vertical()
     desktop.set_up()
     if not fcitx_running():
         desktop.start_fcitx()

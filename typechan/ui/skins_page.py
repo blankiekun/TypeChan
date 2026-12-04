@@ -38,9 +38,9 @@ class InstalledTab(QWidget):
         self.layout_box.addItem(self.tr("Vertical"), "vertical")
         self.layout_box.addItem(self.tr("Horizontal"), "horizontal")
         self.layout_box.setAccessibleName(self.tr("Candidate list"))
-        self.layout_box.setToolTip(
-            self.tr("Candidate list of the next import. Karukan always shows a vertical list.")
-        )
+        self.layout_box.setToolTip(self.tr("Candidate list of the selected skin and the next import"))
+        self.layout_box.activated.connect(self._set_layout)
+        self._layouts: dict[str, str] = {}
         self.revert_button = QPushButton(self.tr("Revert"))
         self.revert_button.setToolTip(self.tr("Go back to the skin used before"))
         self.revert_button.clicked.connect(self._revert)
@@ -56,6 +56,7 @@ class InstalledTab(QWidget):
         self.grid.addActions([self.use_action, self.remove_action])
         self.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.grid.itemSelectionChanged.connect(self._update_actions)
+        self.grid.itemSelectionChanged.connect(self._show_layout)
 
         self.empty = Empty(self.tr("No skins yet"), self.tr("Import…"), self._choose_files)
         self.bar = QWidget()
@@ -81,6 +82,7 @@ class InstalledTab(QWidget):
             found = skins.list_installed()
         except TypeChanError as e:
             self.window().show_error(e)
+        self._layouts = {s.id: s.layout for s in found}
         self.grid.show_tiles(
             [
                 Tile(
@@ -93,6 +95,7 @@ class InstalledTab(QWidget):
             ],
             select,
         )
+        self._show_layout()
         self.bar.setVisible(bool(found))
         self.grid.setVisible(bool(found))
         self.empty.setVisible(not found)
@@ -129,6 +132,20 @@ class InstalledTab(QWidget):
     def _use(self, tile: Tile | None) -> None:
         if tile and not tile.active:
             self._change(lambda: skins.activate(tile.data), lambda _: self.refresh())
+
+    def _show_layout(self) -> None:
+        tile = self.grid.selected()
+        if tile and tile.data in self._layouts:
+            self.layout_box.setCurrentIndex(self.layout_box.findData(self._layouts[tile.data]))
+
+    def _set_layout(self) -> None:
+        tile, layout = self.grid.selected(), self.layout_box.currentData()
+        if not tile or self._layouts.get(tile.data) == layout:
+            return
+        if skins.can_set_layout(tile.data):
+            self._change(lambda: skins.set_layout(tile.data, layout), lambda _: self.refresh(tile.data))
+        else:  # the box keeps the choice for that import
+            self.window().show_error(self.tr("Import this skin again to change its direction."))
 
     def _revert(self) -> None:
         self._change(skins.revert, lambda _: self.refresh(), self.revert_button, self.tr("Reverting…"))

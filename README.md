@@ -113,7 +113,7 @@ made-up skins:
 - Dictionary packs, the accuracy tests and a Japanese interface.
 - Voice input is only a row in Setup that points to fcitx5-vinput.
 
-karukan always asks for a vertical candidate list, so a horizontal skin only suits other engines.
+Many Sogou skins look best with a horizontal list. Choose **Horizontal** before importing one.
 
 ## Your files
 

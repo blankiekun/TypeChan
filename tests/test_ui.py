@@ -143,6 +143,23 @@ def test_layout_choice_and_bad_files(window, page, ssf_file, tmp_path):
     assert skins.list_installed()[0].layout == "horizontal"
 
 
+def test_layout_of_an_installed_skin(window, page, ssf_file):
+    theme_id = skins.install(ssf_file)
+    tab = window.skins.installed
+    tab.refresh(theme_id)
+    assert tab.layout_box.currentData() == "vertical"
+    tab.layout_box.setCurrentIndex(1)
+    tab.layout_box.activated.emit(1)
+    wait_for(lambda: tab._layouts == {theme_id: "horizontal"})
+    assert tab.layout_box.currentData() == "horizontal" and error(window) is None
+
+    (paths.fcitx_themes_dir() / theme_id / "skin.ssf").unlink()
+    tab.layout_box.setCurrentIndex(0)
+    tab.layout_box.activated.emit(0)
+    assert error(window) == "Import this skin again to change its direction."
+    assert tab.layout_box.currentData() == "vertical"  # for that import
+
+
 def test_only_one_change_at_a_time(window, ssf_file, monkeypatch):
     calls, go = [], threading.Event()
     monkeypatch.setattr(skins, "install", lambda *a: (calls.append(a), go.wait(5)) and "x")

@@ -51,7 +51,7 @@ def test_install_and_list(ssf_file, reloads):
     theme = paths.fcitx_themes_dir() / theme_id
     assert {p.name for p in theme.iterdir()} == {
         *("theme.conf", "panel.png", "highlight.png", "prev.png", "next.png"),
-        *("menu.png", "radio.png", "arrow.png", "typechan.json"),
+        *("menu.png", "radio.png", "arrow.png", "typechan.json", "skin.ssf"),
     }
     assert theme.stat().st_mode & 0o055  # not the private mode of temporary folders
     assert skins.list_installed() == [skins.Skin(theme_id, "桜 Skin!", "Someone", "vertical", False)]
@@ -66,6 +66,27 @@ def test_install_again_replaces_it(ssf_file, reloads):
     assert "Vertical Candidate List=False\n" in conf()
     assert len(reloads) == 2
     assert [p.name for p in paths.fcitx_themes_dir().iterdir()] == [theme_id]
+
+
+def test_set_layout(ssf_file):
+    theme_id = skins.install(ssf_file)
+    skins.activate(theme_id)
+    ssf_file.unlink()
+    for layout in ("horizontal", "vertical", "horizontal"):
+        assert cli.main(["skin", "layout", theme_id, layout]) == 0
+        assert [(s.layout, s.active) for s in skins.list_installed()] == [(layout, True)]
+    assert "Vertical Candidate List=False\n" in conf()
+    (paths.fcitx_themes_dir() / theme_id / "skin.ssf").unlink()
+    with pytest.raises(TypeChanError, match="import this skin again"):
+        skins.set_layout(theme_id, "vertical")
+
+
+def test_keep_vertical(reloads):
+    skins.keep_vertical()
+    assert conf() == "Vertical Candidate List=True\n"
+    conf("Vertical Candidate List=False\n")
+    skins.keep_vertical()
+    assert conf() == "Vertical Candidate List=False\n" and len(reloads) == 1
 
 
 def test_failed_install_leaves_nothing(tmp_path, ssf_file, monkeypatch):

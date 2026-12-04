@@ -331,6 +331,13 @@ def test_falls_back_to_the_other_scheme(tmp_path, schemes, layout, size):
     assert conf["InputPanel/ContentMargin"]["Bottom"] == ("7" if size[0] == 200 else "36")
 
 
+def test_room_goes_where_the_image_grows(tmp_path):
+    h1 = H1.replace("layout_vertical=0,10,12", "layout_vertical=0,0,95")
+    _, conf = convert(tmp_path, skin_files(h1), "horizontal")
+    # 2 and 34 more above the text, so that it stays on the lower edge.
+    assert conf["InputPanel/ContentMargin"] == margin(20, 28, 36, 32)
+
+
 def test_only_keys_the_classic_ui_knows(tmp_path):
     """From src/ui/classic/theme.h in Fcitx 5.1.25."""
     sides = {"Left", "Right", "Top", "Bottom"}

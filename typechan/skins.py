@@ -14,6 +14,7 @@ from typechan import TypeChanError, files, paths
 
 # Only folders with this file belong to TypeChan. Other themes are never changed.
 _MARKER = "typechan.json"
+_SOURCE = "skin.ssf"  # the original, for set_layout()
 _BUILT_IN = ("default", "default-dark", "plasma")
 _MAX_HISTORY = 20
 
@@ -48,6 +49,7 @@ def install(path: Path, layout: str = "vertical") -> str:
             theme.mkdir()
             for file in ssf.THEME_FILES:
                 (source / file).rename(theme / file)
+            (theme / _SOURCE).write_bytes(data)
             info = {"name": name, "author": author, "layout": layout}
             (theme / _MARKER).write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
 
@@ -71,6 +73,20 @@ def install(path: Path, layout: str = "vertical") -> str:
         _write_conf(conf, _direction(target))
         reload_fcitx()
     return theme_id
+
+
+def can_set_layout(theme_id: str) -> bool:
+    """Not for skins from TypeChan 0.1.0, which did not keep the original."""
+    return (paths.fcitx_themes_dir() / theme_id / _SOURCE).is_file()
+
+
+def set_layout(theme_id: str, layout: str) -> None:
+    """Make an installed skin vertical or horizontal."""
+    _check_id(theme_id)
+    if not can_set_layout(theme_id):
+        raise TypeChanError("import this skin again to change its direction")
+    _check_ours(paths.fcitx_themes_dir() / theme_id)
+    install(paths.fcitx_themes_dir() / theme_id / _SOURCE, layout)
 
 
 def list_installed() -> list[Skin]:
@@ -108,6 +124,14 @@ def activate(theme_id: str) -> None:
         _write_history([*_read_history(), old][-_MAX_HISTORY:])
         _write_conf(conf, new)
     reload_fcitx()
+
+
+def keep_vertical() -> None:
+    """Our karukan follows Fcitx 5's setting, whose default is a horizontal list."""
+    conf = _read_conf()
+    if _get(conf, "Vertical Candidate List") is None:
+        _write_conf(conf, {"Vertical Candidate List": "True"})
+        reload_fcitx()
 
 
 def revert() -> str:
@@ -325,6 +349,11 @@ def register(subparsers) -> None:
     p = actions.add_parser("use", help="switch to a skin")
     p.add_argument("id")
     p.set_defaults(func=_cmd_use)
+
+    p = actions.add_parser("layout", help="change the direction of a skin's candidate list")
+    p.add_argument("id")
+    p.add_argument("layout", choices=("vertical", "horizontal"))
+    p.set_defaults(func=lambda args: set_layout(args.id, args.layout))
 
     p = actions.add_parser("revert", help="go back to the skin used before")
     p.set_defaults(func=_cmd_revert)

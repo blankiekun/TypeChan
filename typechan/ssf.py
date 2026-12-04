@@ -33,7 +33,7 @@ MAX_INI_BYTES = 1024 * 1024
 MAX_IMAGE_SIDE = 4096
 MAX_IMAGE_PIXELS = 8 * 1024 * 1024
 # These add to the size of the candidate window, so a large one would cover the screen.
-MAX_CONTENT_MARGIN = 256
+MAX_CONTENT_MARGIN = 512
 # The least that one line of text takes up, in both directions, with Fcitx 5's default font.
 MIN_TEXT = 12
 
@@ -351,7 +351,11 @@ def _convert(skin_dir: Path, layout: str) -> tuple[str, str]:
     content_top, content_bottom, left, right = (max(n, 0) for n in (content_top, content_bottom, left, right))
     height = content_top + content_bottom + gap + MIN_TEXT
     width = left + right + 2 * text_side + MIN_TEXT
-    content_bottom += max(edges["Top"] + edges["Bottom"] - height, 0)
+    missing = max(edges["Top"] + edges["Bottom"] - height, 0)
+    if edges["Top"] <= content_top:
+        content_top += missing  # the image grows above the text, which belongs to the lower edge
+    else:
+        content_bottom += missing
     right += max(edges["Left"] + edges["Right"] - width, 0)
 
     sections = {

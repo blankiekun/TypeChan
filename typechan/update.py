@@ -68,7 +68,9 @@ def start_new() -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
-        env=dict(os.environ),  # without what the app's window changed for itself
+        # Without what the app's window changed for itself. AppImageLauncher would ask
+        # whether to move the file, which the user has decided before.
+        env=dict(os.environ) | {"APPIMAGELAUNCHER_DISABLE": "1"},
     )
 
 

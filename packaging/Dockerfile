@@ -1,6 +1,7 @@
 # Builds TypeChan-x86_64.AppImage, which holds the app, karukan, its models and its dictionary.
 # packaging/build.sh runs this.
 
+# karukan insists on a vertical list. Changed to follow Fcitx 5's setting, for horizontal skins.
 # Old, so that the result runs on every distribution from 2022 on.
 FROM ubuntu:22.04 AS karukan
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -10,7 +11,9 @@ RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-too
 ENV PATH=/root/.cargo/bin:$PATH
 RUN git init -q /karukan && cd /karukan \
  && git fetch -q --depth 1 https://github.com/togatoga/karukan 2f0a00a1802538b668e11b49760d4a97f717b637 \
- && git checkout -q FETCH_HEAD
+ && git checkout -q FETCH_HEAD \
+ && grep -q 'CandidateLayoutHint::Vertical' karukan-im/fcitx5/fcitx5-addon/src/karukan.cpp \
+ && sed -i 's/CandidateLayoutHint::Vertical/CandidateLayoutHint::NotSet/' karukan-im/fcitx5/fcitx5-addon/src/karukan.cpp
 # Without AVX2, conversion is several times slower. setup.py refuses processors that lack it.
 ENV RUSTFLAGS="-C target-cpu=x86-64-v3"
 RUN cd /karukan/karukan-im/fcitx5/fcitx5-addon \
