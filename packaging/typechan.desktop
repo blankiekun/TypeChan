@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TypeChan
+GenericName=Japanese Input Settings
+GenericName[ja]=日本語入力の設定
+Comment=Set up Japanese input, skins and dictionaries for Fcitx 5
+Comment[ja]=Fcitx 5 の日本語入力、スキン、辞書を設定します
+Exec=typechan gui %f
+Icon=typechan
+Categories=Qt;Settings;
+Keywords=fcitx;ime;karukan;mozc;skin;ssf;
+MimeType=application/x-sogou-skin;
+StartupNotify=true

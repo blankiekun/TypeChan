@@ -1,0 +1,77 @@
+# Run build.sh, then makepkg in this folder. It packages the checkout around it
+# with the karukan, models and dictionary from the AppImage.
+# shortcut: it needs a checkout; use a release's tarball and AppImage as sources for the AUR.
+pkgbase=typechan
+pkgname=(typechan typechan-ui)
+pkgver=0.1.0
+pkgrel=1
+arch=(x86_64)
+license=(GPL-3.0-only)
+# typechan-ui is a copy of one Fcitx 5 release's UI and works only with that release.
+_fcitx=5.1.25
+makedepends=(
+  python-build python-hatchling python-installer
+  cmake ninja extra-cmake-modules wayland-protocols
+  "fcitx5=$_fcitx" yoga cairo pango gdk-pixbuf2 librsvg wayland
+  libxcb xcb-util xcb-util-keysyms xcb-util-wm libxkbcommon
+)
+checkdepends=(
+  python-pytest python-numpy python-pillow python-pycryptodome python-tomlkit pyside6
+  adobe-source-han-sans-jp-fonts
+)
+options=(!debug !strip)
+
+build() {
+  # Copied, so that no build files end up in the checkout.
+  rm -rf "$srcdir/$pkgbase"
+  mkdir "$srcdir/$pkgbase"
+  cd "$startdir/.."
+  cp -r typechan tests catalog addon-translate addon-ui packaging/typechan.{desktop,xml,svg} \
+    pyproject.toml README.md LICENSE "$srcdir/$pkgbase"
+
+  cd "$srcdir/$pkgbase"
+  python -m build --wheel --no-isolation
+  cmake -S addon-ui -B build-ui -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib
+  cmake --build build-ui
+  "$startdir/../dist/TypeChan-x86_64.AppImage" --appimage-extract engine
+}
+
+check() {
+  cd "$srcdir/$pkgbase"
+  python -m pytest -q
+  # e2e needs a virtual X server and more packages.
+  ctest --test-dir build-ui --output-on-failure -E e2e
+}
+
+package_typechan() {
+  pkgdesc="Setup, skins, dictionaries and tools for Japanese input on Fcitx 5"
+  license=(GPL-3.0-only MIT Apache-2.0 CC-BY-SA-4.0)
+  depends=(
+    fcitx5 fcitx5-gtk fcitx5-qt wl-clipboard gcc-libs glibc dbus systemd hicolor-icon-theme shared-mime-info
+    python pyside6 python-numpy python-pillow python-pycryptodome python-tomlkit
+  )
+  optdepends=(
+    "typechan-ui: animated skins"
+    "fcitx5-vinput: voice input"
+  )
+  cd "$srcdir/$pkgbase"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 typechan.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 typechan.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  mkdir -p "$pkgdir/usr/lib/typechan"
+  cp -r --no-preserve=ownership squashfs-root/engine "$pkgdir/usr/lib/typechan/"
+  install -Dm644 typechan.xml -t "$pkgdir/usr/share/mime/packages"
+}
+
+package_typechan-ui() {
+  pkgdesc="Fcitx 5 candidate window with animated skins"
+  license=(LGPL-2.1-or-later)
+  depends=(
+    "fcitx5=$_fcitx" yoga cairo pango gdk-pixbuf2 librsvg glib2 wayland
+    libxcb xcb-util xcb-util-wm gcc-libs glibc
+  )
+  DESTDIR="$pkgdir" cmake --install "$srcdir/$pkgbase/build-ui"
+}

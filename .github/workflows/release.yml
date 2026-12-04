@@ -1,0 +1,33 @@
+name: AppImage
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The app compares its version with the tag, so a wrong one would offer the update forever.
+      - if: github.ref_type == 'tag'
+        run: grep -qxF "__version__ = \"${GITHUB_REF_NAME#v}\"" typechan/__init__.py
+      - run: packaging/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TypeChan
+          path: dist/TypeChan-x86_64.AppImage
+      - if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" dist/TypeChan-x86_64.AppImage --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

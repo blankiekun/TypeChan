@@ -1,0 +1,20 @@
+[Addon]
+Name=TypeChan Animated Skins
+Name[ja]=TypeChan アニメーションスキン
+Type=SharedLibrary
+Library=@CMAKE_INSTALL_FULL_LIBDIR@/fcitx5/libtypechan-ui
+Category=UI
+Version=@PROJECT_VERSION@
+UIPriority=60
+OnDemand=True
+Configurable=True
+
+[Addon/Dependencies]
+0=core:@Fcitx5Core_VERSION@
+
+[Addon/OptionalDependencies]
+0=xcb
+1=wayland
+2=notificationitem
+3=dbus
+4=waylandim

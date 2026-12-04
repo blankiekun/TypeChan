@@ -1,0 +1,233 @@
+/*
+ * SPDX-FileCopyrightText: 2026 John Xu <JohnXu22786@users.noreply.github.com>
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+#include "candidatemenu.h"
+#include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+#include <cairo.h>
+#include <pango/pango-context.h>
+#include <pango/pango-font.h>
+#include <pango/pango-fontmap.h>
+#include <pango/pango-layout.h>
+#include <pango/pangocairo.h>
+#include "fcitx-utils/rect.h"
+#include "fcitx/candidateaction.h"
+#include "fcitx/candidatelist.h"
+#include "fcitx/inputcontext.h"
+#include "fcitx/misc_p.h"
+#include "candidatemenulayout.h"
+#include "classicui.h"
+#include "theme.h"
+
+namespace fcitx::classicui {
+
+CandidateMenu::CandidateMenu(ClassicUI *parent) : parent_(parent) {
+    fontMap_.reset(pango_cairo_font_map_new());
+    fontMapDefaultDPI_ = pango_cairo_font_map_get_resolution(
+        PANGO_CAIRO_FONT_MAP(fontMap_.get()));
+    context_.reset(pango_font_map_create_context(fontMap_.get()));
+    layout_.reset(pango_layout_new(context_.get()));
+}
+
+void CandidateMenu::setFontDPI(int dpi) {
+    pango_cairo_font_map_set_resolution(PANGO_CAIRO_FONT_MAP(fontMap_.get()),
+                                        dpi <= 0 ? fontMapDefaultDPI_ : dpi);
+    pango_cairo_context_set_resolution(context_.get(), dpi);
+}
+
+void CandidateMenu::clear() {
+    visible_ = false;
+    inputContext_ = {};
+    candidateList_.reset();
+    actions_.clear();
+    hoveredIndex_ = -1;
+}
+
+bool CandidateMenu::show(InputContext *inputContext, size_t candidateIndex) {
+    clear();
+    if (!inputContext || !context_ || !layout_) {
+        return false;
+    }
+    auto candidateList = inputContext->inputPanel().candidateList();
+    if (!candidateList) {
+        return false;
+    }
+
+    const CandidateWord *candidate =
+        nthCandidateIgnorePlaceholder(*candidateList, candidateIndex);
+    auto *actionable = candidateList->toActionable();
+    if (!candidate || !actionable || !actionable->hasAction(*candidate)) {
+        return false;
+    }
+    auto actions = actionable->candidateActions(*candidate);
+    if (actions.empty() ||
+        std::ranges::all_of(actions, &CandidateAction::isSeparator)) {
+        return false;
+    }
+
+    auto &theme = parent_->theme();
+    const auto &menu = *theme.menu;
+    const auto &content = *menu.contentMargin;
+    const auto &text = *menu.textMargin;
+    const auto &highlight = *menu.highlight->margin;
+    const auto &checkBox = theme.loadBackground(*menu.checkBox);
+    const auto &separator = theme.loadBackground(*menu.separator);
+
+    auto *fontDescription =
+        pango_font_description_from_string(parent_->config().menuFont->c_str());
+    pango_context_set_font_description(context_.get(), fontDescription);
+    pango_layout_set_font_description(layout_.get(), fontDescription);
+    pango_font_description_free(fontDescription);
+    pango_layout_context_changed(layout_.get());
+
+    CandidateMenuLayout::Style style;
+    style.content = {
+        .left = *content.marginLeft,
+        .right = *content.marginRight,
+        .top = *content.marginTop,
+        .bottom = *content.marginBottom,
+    };
+    style.text = {
+        .left = *text.marginLeft,
+        .right = *text.marginRight,
+        .top = *text.marginTop,
+        .bottom = *text.marginBottom,
+    };
+    style.highlight = {
+        .left = *highlight.marginLeft,
+        .right = *highlight.marginRight,
+        .top = *highlight.marginTop,
+        .bottom = *highlight.marginBottom,
+    };
+    style.spacing = *menu.spacing;
+    style.separatorHeight = separator.isPattern() ? 2 : separator.height();
+    if (std::ranges::any_of(actions, [](const auto &action) {
+            return action.isCheckable() && !action.isSeparator();
+        })) {
+        style.checkWidth = checkBox.width();
+        style.checkHeight = checkBox.height();
+    }
+
+    std::vector<CandidateMenuLayout::Item> items;
+    items.reserve(actions.size());
+    for (const auto &action : actions) {
+        int textWidth = 0;
+        int textHeight = 0;
+        if (!action.isSeparator()) {
+            pango_layout_set_text(layout_.get(), action.text().c_str(),
+                                  action.text().size());
+            pango_layout_get_pixel_size(layout_.get(), &textWidth, &textHeight);
+        }
+        items.push_back({
+            .textWidth = textWidth,
+            .textHeight = textHeight,
+            .separator = action.isSeparator(),
+        });
+    }
+    layoutGeometry_.update(style, items);
+    inputContext_ = inputContext->watch();
+    candidateList_ = candidateList;
+    candidateIndex_ = candidateIndex;
+    actions_ = std::move(actions);
+    visible_ = true;
+    return true;
+}
+
+bool CandidateMenu::hover(int x, int y) {
+    if (!visible_) {
+        return false;
+    }
+    const int index = layoutGeometry_.indexAt(x, y);
+    if (hoveredIndex_ == index) {
+        return false;
+    }
+    hoveredIndex_ = index;
+    return true;
+}
+
+std::optional<CandidateMenu::Selection>
+CandidateMenu::selectionAt(int x, int y) const {
+    if (!visible_) {
+        return std::nullopt;
+    }
+    const int index = layoutGeometry_.indexAt(x, y);
+    if (index < 0 || actions_[index].isSeparator()) {
+        return std::nullopt;
+    }
+    return Selection{
+        .inputContext = inputContext_,
+        .candidateList = candidateList_,
+        .candidateIndex = candidateIndex_,
+        .id = actions_[index].id(),
+    };
+}
+
+void CandidateMenu::Selection::activate() const {
+    auto *context = inputContext.get();
+    if (!context) {
+        return;
+    }
+    auto currentCandidateList = context->inputPanel().candidateList();
+    if (!currentCandidateList || currentCandidateList != candidateList.lock()) {
+        return;
+    }
+    const auto *candidate =
+        nthCandidateIgnorePlaceholder(*currentCandidateList, candidateIndex);
+    if (!candidate) {
+        return;
+    }
+    if (auto *actionable = currentCandidateList->toActionable()) {
+        actionable->triggerAction(*candidate, id);
+    }
+}
+
+void CandidateMenu::paint(cairo_t *cr, double width, double height) {
+    if (!visible_) {
+        return;
+    }
+    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+    cairo_paint(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+
+    auto &theme = parent_->theme();
+    const auto &menu = *theme.menu;
+    theme.paint(cr, *menu.background, 0, 0, width, height, 1.0);
+    for (size_t i = 0; i < actions_.size(); i++) {
+        const auto &action = actions_[i];
+        const auto &row = layoutGeometry_.row(i);
+        if (action.isSeparator()) {
+            theme.paint(cr, *menu.separator, row.region.left(),
+                        row.region.top(),
+                        std::max(0.0, width - *menu.contentMargin->marginLeft -
+                                          *menu.contentMargin->marginRight),
+                        row.region.height(), 1.0);
+            continue;
+        }
+        if (std::cmp_equal(hoveredIndex_, i)) {
+            theme.paint(cr, *menu.highlight, row.region.left(),
+                        row.region.top(), row.region.width(),
+                        row.region.height(), 1.0);
+        }
+        if (action.isChecked()) {
+            theme.paint(cr, *menu.checkBox, row.check.left(), row.check.top(),
+                        -1, -1, 1.0);
+        }
+        pango_layout_set_text(layout_.get(), action.text().c_str(),
+                              action.text().size());
+        cairo_save(cr);
+        cairoSetSourceColor(cr, std::cmp_equal(hoveredIndex_, i)
+                                    ? theme.menuSelectedItemText()
+                                    : theme.menuText());
+        cairo_move_to(cr, row.text.left(), row.text.top());
+        pango_cairo_show_layout(cr, layout_.get());
+        cairo_restore(cr);
+    }
+}
+
+} // namespace fcitx::classicui

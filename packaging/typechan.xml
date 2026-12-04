@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <!-- No magic: some skins are plain zip files, and the others start with the word "Skin". -->
+  <mime-type type="application/x-sogou-skin">
+    <comment>Sogou input skin</comment>
+    <comment xml:lang="ja">Sogou 入力スキン</comment>
+    <glob pattern="*.ssf"/>
+  </mime-type>
+</mime-info>

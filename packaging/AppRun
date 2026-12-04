@@ -1,0 +1,7 @@
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+# Opened from a file manager there are no arguments, or only a skin.
+case "${1-}" in
+  "" | *.ssf) set -- gui "$@" ;;
+esac
+TYPECHAN_ENGINE="$here/engine" exec "$here/python/bin/python3" -I -m typechan "$@"
