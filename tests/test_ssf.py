@@ -299,7 +299,8 @@ def test_vertical(tmp_path):
     assert conf["InputPanel/Background/Margin"] == margin(11, 13, 50, 17)
     # The gap between input and candidates is 5 + 9.
     assert conf["InputPanel/TextMargin"] == margin(5, 5, 7, 7)
-    assert conf["InputPanel/ContentMargin"] == margin(16, 19, 5, 8)
+    # 8 at the bottom, and 28 more so that the image's edges, 50 + 17, fit around one character.
+    assert conf["InputPanel/ContentMargin"] == margin(16, 19, 5, 36)
 
 
 def test_horizontal(tmp_path):
@@ -308,7 +309,8 @@ def test_horizontal(tmp_path):
     assert conf["InputPanel/Background/Margin"] == margin(30, 40, 10, 12)
     assert conf["InputPanel/TextMargin"] == margin(5, 5, 8, 7)
     # Two lines of 18 + 15 pixels, and 2 above them, fill the image's height.
-    assert conf["InputPanel/ContentMargin"] == margin(20, 17, 2, 32)
+    # 17 at the right, and 11 more so that the edges, 30 + 40, fit.
+    assert conf["InputPanel/ContentMargin"] == margin(20, 28, 2, 32)
     # The menu always uses the vertical window.
     assert conf["Menu/Background/Margin"] == margin(11, 13, 50, 17)
 
@@ -325,8 +327,8 @@ def test_horizontal(tmp_path):
 def test_falls_back_to_the_other_scheme(tmp_path, schemes, layout, size):
     folder, conf = convert(tmp_path, skin_files(*schemes), layout)
     assert Image.open(folder / "panel.png").size == size
-    # zhongwen_marge bottom minus the text margin, whatever the image's height.
-    assert conf["InputPanel/ContentMargin"]["Bottom"] == ("7" if size[0] == 200 else "8")
+    # zhongwen_marge bottom minus the text margin, and room for the edges, whatever the image's height.
+    assert conf["InputPanel/ContentMargin"]["Bottom"] == ("7" if size[0] == 200 else "36")
 
 
 def test_only_keys_the_classic_ui_knows(tmp_path):

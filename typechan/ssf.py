@@ -34,6 +34,8 @@ MAX_IMAGE_SIDE = 4096
 MAX_IMAGE_PIXELS = 8 * 1024 * 1024
 # These add to the size of the candidate window, so a large one would cover the screen.
 MAX_CONTENT_MARGIN = 256
+# The least that one line of text takes up, in both directions, with Fcitx 5's default font.
+MIN_TEXT = 12
 
 # Every file convert() writes. The rest of the skin folder is not needed.
 THEME_FILES = (
@@ -340,6 +342,17 @@ def _convert(skin_dir: Path, layout: str) -> tuple[str, str]:
     else:
         content_bottom = panel.words[1] - text_bottom
     text_side = 5
+    left = max(panel.pinyin[2], panel.words[2]) - text_side
+    right = max(panel.pinyin[3], panel.words[3]) - text_side
+
+    # Sogou's window is never smaller than the edges of the image. Classic UI has no such limit and
+    # would draw the edges over each other, so leave enough room even around a single character.
+    edges = panel.stretch_margin()
+    content_top, content_bottom, left, right = (max(n, 0) for n in (content_top, content_bottom, left, right))
+    height = content_top + content_bottom + gap + MIN_TEXT
+    width = left + right + 2 * text_side + MIN_TEXT
+    content_bottom += max(edges["Top"] + edges["Bottom"] - height, 0)
+    right += max(edges["Left"] + edges["Right"] - width, 0)
 
     sections = {
         "Metadata": {
@@ -354,14 +367,9 @@ def _convert(skin_dir: Path, layout: str) -> tuple[str, str]:
             "HighlightBackgroundColor": _hex(back_color),
         },
         "InputPanel/TextMargin": _margin(text_side, text_side, text_top, text_bottom),
-        "InputPanel/ContentMargin": _content_margin(
-            max(panel.pinyin[2], panel.words[2]) - text_side,
-            max(panel.pinyin[3], panel.words[3]) - text_side,
-            content_top,
-            content_bottom,
-        ),
+        "InputPanel/ContentMargin": _content_margin(left, right, content_top, content_bottom),
         "InputPanel/Background": {"Image": "panel.png"},
-        "InputPanel/Background/Margin": panel.stretch_margin(),
+        "InputPanel/Background/Margin": edges,
         "InputPanel/Highlight": {"Image": "highlight.png"},
         "InputPanel/Highlight/Margin": _margin(5, 5, 5, 5),
         "InputPanel/PrevPage": {"Image": "prev.png"},
