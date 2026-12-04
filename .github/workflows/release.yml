@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,8 +22,22 @@ jobs:
       # The app compares its version with the tag, so a wrong one would offer the update forever.
       - if: github.ref_type == 'tag'
         run: grep -qxF "__version__ = \"${GITHUB_REF_NAME#v}\"" typechan/__init__.py
-      - run: packaging/build.sh
-      - uses: actions/upload-artifact@v7
+      # Docker's own builder cannot save finished stages to a registry. Unlike GitHub's
+      # cache, a registry is shared between tags.
+      - run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          docker buildx create --name typechan --driver docker-container
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: >-
+          packaging/build.sh --load
+          --cache-from "type=registry,ref=$CACHE"
+          --cache-to "type=registry,ref=$CACHE,mode=max,ignore-error=true"
+        env:
+          BUILDX_BUILDER: typechan
+          CACHE: ghcr.io/blankiekun/typechan-build:cache
+      - if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
         with:
           name: TypeChan
           path: dist/TypeChan-x86_64.AppImage
